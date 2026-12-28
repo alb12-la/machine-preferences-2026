@@ -1,0 +1,48 @@
+#!/bin/zsh -f
+set -e
+cd "${0:A:h}"
+[[ $(uname -s) == Darwin && $EUID != 0 ]] || { echo 'Run as a regular macOS user'; exit 1; }
+if ! xcrun --find clang >/dev/null 2>&1; then
+  xcode-select --install
+  echo 'Finish the Apple installer and rerun ./setup'
+  exit 1
+fi
+if [[ ! -x /opt/homebrew/bin/brew && ! -x /usr/local/bin/brew ]]; then
+  installer=$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)
+  /bin/bash -c "$installer"
+fi
+source ./profile.zsh
+brew bundle install --file=Brewfile --no-upgrade
+mkdir -p ~/git ~/.nvm
+if [[ ! -f ~/.oh-my-zsh/oh-my-zsh.sh ]]; then
+  git clone --depth=1 https://github.com/ohmyzsh/ohmyzsh.git ~/.oh-my-zsh
+fi
+/bin/bash -c '
+  export NVM_DIR="$HOME/.nvm"
+  source "$HOMEBREW_PREFIX/opt/nvm/nvm.sh" --no-use &&
+  nvm install 20 && nvm alias default 20
+'
+umask 077
+config=$HOME/.config/machine-preferences
+mkdir -p "$config/backups"
+export BACKUP=$(mktemp -d "$config/backups/run.XXXXXXXX")
+echo "Backup directory $BACKUP"
+function install_shell {
+  local file=$1 target=$2 line="source \"\$HOME/.config/machine-preferences/$1\""
+  if [[ -L "$config/$file" || -L "$target" ]]; then
+    echo "Review existing symlinks for $file and $target before setup"
+    exit 1
+  fi
+  if ! cmp -s "$file" "$config/$file"; then
+    [[ ! -f "$config/$file" ]] || cp -p "$config/$file" "$BACKUP/"
+    cp "$file" "$config/$file"
+  fi
+  if ! grep -Fqx "$line" "$target" 2>/dev/null; then
+    [[ ! -f "$target" ]] || cp -p "$target" "$BACKUP/"
+    printf '\n%s\n' "$line" >> "$target"
+  fi
+}
+install_shell profile.zsh ~/.zprofile
+install_shell interactive.zsh ~/.zshrc
+/usr/bin/python3 iterm.py restore
+echo 'Open a new iTerm window to load the settings.'

@@ -1,0 +1,6 @@
+brew "gh"
+brew "nvm"
+brew "python@3.11"
+brew "python@3.13"
+brew "yarn"
+cask "iterm2"
